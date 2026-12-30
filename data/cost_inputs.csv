@@ -1,7 +1,7 @@
 item,value
-type_B_price_UZS_per_t_2026,570000.0
-type_B_price_UZS_per_t_dissertation,453485.0
-type_A_price_UZS_per_t_dissertation,466325.0
-type_B_mass_t_per_km,1066.5
-type_A_mass_t_per_km,1073.25
-layer_area_m2_per_km,9000.0
+type_B_price_UZS_per_t_2026,570000
+type_B_price_UZS_per_t_earlier,453485
+type_A_price_UZS_per_t_earlier,466325
+layer_length_m,1000
+layer_width_m,9
+layer_thickness_m,0.05
