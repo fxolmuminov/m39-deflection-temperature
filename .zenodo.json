@@ -1,7 +1,7 @@
 {
   "title": "Temperature correction of lever-arm deflections on road M-39 and comparison of type A and type B asphalt mixtures: data and code",
   "upload_type": "software",
-  "description": "Field deflections (17 lever-arm readings, road M-39, km 830-840, July 2018), laboratory properties of type A and type B fine-grained dense hot asphalt concrete, and a Python script that reproduces all tables, figures and numbers of the paper 'Statistical Modelling of the Temperature Dependence of Asphalt Pavement Deflection in a Hot Climate and the Choice of Mixture Type'.",
+  "description": "Field deflections (17 lever-arm readings, road M-39, km 830-840, July 2018), laboratory properties of type A and type B fine-grained dense hot asphalt concrete, and a Python script that reproduces all tables, figures and numbers of the paper 'Statistical Modelling and Cross-Validation of the Temperature Dependence of Asphalt Pavement Deflection in a Hot Climate'.",
   "creators": [
     {"name": "Qurbonov, Bobomurod", "affiliation": "Tashkent State Transport University", "orcid": "0000-0002-5613-1232"},
     {"name": "Xolmuminov, Farrux", "affiliation": "Tashkent State Transport University", "orcid": "0009-0004-9409-4147"},
