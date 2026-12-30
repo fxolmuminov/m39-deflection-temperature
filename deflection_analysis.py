@@ -1,8 +1,8 @@
 """Temperature correction of lever-arm deflections and comparison of type A/B mixtures.
 
 Reproduces every number, table and figure of the paper
-"Statistical Modelling of the Temperature Dependence of Asphalt Pavement
-Deflection in a Hot Climate and the Choice of Mixture Type".
+"Statistical Modelling and Cross-Validation of the Temperature Dependence of
+Asphalt Pavement Deflection in a Hot Climate".
 
 Usage:  python deflection_analysis.py            (writes results/ and figures/)
 Requires: numpy, pandas, scipy, matplotlib
@@ -57,11 +57,12 @@ l = df.deflection_mm.values
 y = np.log(l)
 n = len(y)
 
-# ---------- 2-3. candidate models ----------
+# ---------- 2-3. candidate models (all compared on the deflection scale) ----------
 designs = {
     "M1": (np.c_[np.ones(n), T], True),
     "M2L": (np.c_[np.ones(n), T, S], False),
     "M2": (np.c_[np.ones(n), T, S], True),
+    "M3L": (np.c_[np.ones(n), T, S, T * S], False),
     "M3": (np.c_[np.ones(n), T, S, T * S], True),
 }
 models = {}
@@ -69,13 +70,17 @@ for name, (X, log) in designs.items():
     yy = y if log else l
     b, cov, r, s2 = ols(X, yy)
     k = X.shape[1]
-    row = dict(k=k, loo_rmse_mm=round(loo_rmse(X, yy, log), 4))
-    if log:
-        rss = r @ r
-        row.update(r2_log=round(1 - rss / ((y - y.mean()) @ (y - y.mean())), 3), aic=round(n * np.log(rss / n) + 2 * k, 1))
+    fit = np.exp(yy - r) if log else yy - r
+    sig2 = (r @ r) / n
+    # Gaussian log-likelihood of the deflections; the Jacobian term makes log models comparable
+    ll = -n / 2 * (np.log(2 * np.pi * sig2) + 1) - (np.sum(y) if log else 0.0)
     se = np.sqrt(np.diag(cov))
-    row["p_values"] = [float(2 * stats.t.sf(abs(bi / si), n - k)) for bi, si in zip(b, se)]
-    models[name] = row
+    models[name] = dict(
+        k=k, R2_deflection=round(float(1 - np.sum((l - fit) ** 2) / np.sum((l - l.mean()) ** 2)), 3),
+        AIC_deflection=round(float(-2 * ll + 2 * (k + 1)), 1),
+        RMSE_mm=round(float(np.sqrt(np.mean((l - fit) ** 2))), 4),
+        loo_rmse_mm=round(loo_rmse(X, yy, log), 4),
+        p_values=[float(2 * stats.t.sf(abs(bi / si), n - k)) for bi, si in zip(b, se)])
 pd.DataFrame(models).T.to_csv(RES / "table1_model_comparison.csv")
 
 # ---------- 4-5. per-series parameters with t and bootstrap CIs ----------
@@ -87,17 +92,27 @@ for s in (1, 2):
     X = np.c_[np.ones(len(Ts)), Ts]
     b, cov, r, s2 = ols(X, ys)
     tq = stats.t.ppf(0.975, len(Ts) - 2)
-    boot = []
+    boot, bootE, bootT = [], [], []
     for _ in range(10000):
         ii = rng.integers(0, len(Ts), len(Ts))
         if np.ptp(Ts[ii]) > 0:
-            boot.append(np.polyfit(Ts[ii], ys[ii], 1)[0])
+            sl, ic = np.polyfit(Ts[ii], ys[ii], 1)
+            boot.append(sl)
+            bootE.append(np.mean(K_E / (g.deflection_mm.values * np.exp(-sl * (Ts - T_REF)))))
+            bootT.append((np.log(0.69) - ic) / sl)
     beta = b[1]
+    # readings needed for a 95 % interval of beta within +-20 % / +-10 % (same scatter and temperature spread)
+    need = {}
+    for rel in (0.2, 0.1):
+        m = 4
+        while stats.t.ppf(0.975, m - 2) * np.sqrt(s2) / (np.sqrt(m - 1) * np.std(Ts, ddof=1)) > rel * beta:
+            m += 1
+        need[f"pm{int(rel * 100)}pct"] = m
     l20 = g.deflection_mm.values * np.exp(-beta * (Ts - T_REF))
     E20 = K_E / l20
     t_cross = {f"{v}": (np.log(v) - b[0]) / beta for v in L_ALLOW.values()}
     series[s] = dict(
-        n=len(Ts), T_range=[float(Ts.min()), float(Ts.max())], a_mm=round(float(np.exp(b[0])), 3),
+        n=len(Ts), T_range=[float(Ts.min()), float(Ts.max())], a_ln=round(float(b[0]), 3), exp_a_mm=round(float(np.exp(b[0])), 3),
         beta=round(float(beta), 5),
         beta_ci_t=[round(float(beta - tq * np.sqrt(cov[1, 1])), 4), round(float(beta + tq * np.sqrt(cov[1, 1])), 4)],
         beta_ci_boot=[round(float(x), 4) for x in np.percentile(boot, [2.5, 97.5])],
@@ -105,6 +120,9 @@ for s in (1, 2):
         r2_log=round(float(1 - (r @ r) / ((ys - ys.mean()) @ (ys - ys.mean()))), 2),
         l20_mean_sd=[round(float(l20.mean()), 3), round(float(l20.std(ddof=1)), 3)],
         E20_mean_sd=[round(float(E20.mean())), round(float(E20.std(ddof=1)))],
+        E20_mean_ci_boot=[round(float(x)) for x in np.percentile(bootE, [2.5, 97.5])],
+        T_at_069mm_ci_boot=[round(float(x), 1) for x in np.percentile(bootT, [2.5, 97.5])],
+        readings_needed=need,
         E20_over_E50=round(float(np.exp(30 * beta)), 2),
         K_T_60C=round(float(np.exp(-beta * 40)), 2), K_T_70C=round(float(np.exp(-beta * 50)), 2),
         # temperature at which l reaches l_r; reported only inside the measured range
@@ -132,15 +150,18 @@ ratios = {m: dict(R20_R50=round(lab.loc["R20_MPa", m] / lab.loc["R50_MPa", m], 2
                   R0_R50=round(lab.loc["R0_MPa", m] / lab.loc["R50_MPa", m], 2)) for m in ("type_A", "type_B")}
 lab.to_csv(RES / "table3_mixtures.csv")
 c = pd.read_csv(DATA / "cost_inputs.csv").set_index("item").value
-ratio_AB = c["type_A_price_UZS_per_t_dissertation"] / c["type_B_price_UZS_per_t_dissertation"]
+vol = c["layer_length_m"] * c["layer_width_m"] * c["layer_thickness_m"]           # 450 m3
+mass = {m: vol * lab.loc["bulk_density_g_cm3", m] for m in ("type_A", "type_B")}  # t (g/cm3 = t/m3)
+ratio_AB = c["type_A_price_UZS_per_t_earlier"] / c["type_B_price_UZS_per_t_earlier"]
 pA = round(c["type_B_price_UZS_per_t_2026"] * ratio_AB, -2)
-cost = {}
+area = c["layer_length_m"] * c["layer_width_m"]
+cost = {"mass_t": {k: round(float(v), 2) for k, v in mass.items()}}
 for label, pa, pb in (("2026", pA, c["type_B_price_UZS_per_t_2026"]),
-                      ("dissertation", c["type_A_price_UZS_per_t_dissertation"], c["type_B_price_UZS_per_t_dissertation"])):
-    A, B = c["type_A_mass_t_per_km"] * pa, c["type_B_mass_t_per_km"] * pb
+                      ("earlier", c["type_A_price_UZS_per_t_earlier"], c["type_B_price_UZS_per_t_earlier"])):
+    A, B = mass["type_A"] * pa, mass["type_B"] * pb
     cost[label] = dict(price_A=pa, price_B=pb, A_mln_per_km=round(A / 1e6, 1), B_mln_per_km=round(B / 1e6, 1),
-                       diff_pct=round((A - B) / B * 100, 1), A_per_m2=round(A / c["layer_area_m2_per_km"]),
-                       B_per_m2=round(B / c["layer_area_m2_per_km"]))
+                       diff_mln=round((A - B) / 1e6, 1), diff_pct=round((A - B) / B * 100, 2),
+                       A_per_m2=round(A / area), B_per_m2=round(B / area))
 
 summary = dict(checks=checks, models=models, series=series, beta_pooled_M2=round(beta_pooled, 5),
                K_T_pooled_60C=round(float(np.exp(-beta_pooled * 40)), 2), K_T_pooled_70C=round(float(np.exp(-beta_pooled * 50)), 2),
