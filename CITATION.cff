@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this code or data, please cite it as below."
 title: "Temperature correction of lever-arm deflections on road M-39 and comparison of type A and type B asphalt mixtures: data and code"
-version: 1.0.0
-date-released: 2026-12-30
+version: 1.1.0
+date-released: 2026-12-31
 license: MIT
 authors:
   - family-names: Qurbonov
